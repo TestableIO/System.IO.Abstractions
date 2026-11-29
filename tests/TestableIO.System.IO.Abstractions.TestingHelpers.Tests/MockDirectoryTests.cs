@@ -163,6 +163,7 @@ public class MockDirectoryTests
         await That(result).IsEqualTo(expected).InAnyOrder();
     }
 
+#if NETFRAMEWORK
     [Test]
     public async Task MockDirectory_GetFiles_ShouldFilterByExtensionBasedSearchPatternWithThreeCharacterLongFileExtension_RespectingAllDirectorySearchOption()
     {
@@ -208,6 +209,81 @@ public class MockDirectoryTests
         // Assert
         await That(result).IsEqualTo(expected).InAnyOrder();
     }
+#else
+    [Test]
+    public async Task MockDirectory_GetFiles_ShouldNotMatchLongerFileExtensionsWithThreeCharacterLongFileExtension_RespectingAllDirectorySearchOption()
+    {
+        // Arrange
+        var fileSystem = SetupFileSystem();
+        fileSystem.AddFile(XFS.Path(@"c:\a\a\c.gifx"), new MockFileData(string.Empty));
+        fileSystem.AddFile(XFS.Path(@"c:\a\a\c.gifx.xyz"), new MockFileData(string.Empty));
+        fileSystem.AddFile(XFS.Path(@"c:\a\a\c.gifz\xyz"), new MockFileData(string.Empty));
+        var expected = new[]
+        {
+            XFS.Path(@"c:\a.gif"),
+            XFS.Path(@"c:\a\b.gif"),
+            XFS.Path(@"c:\a\a\c.gif")
+        };
+
+        // Act
+        var result = fileSystem.Directory.GetFiles(XFS.Path(@"c:\"), "*.gif", SearchOption.AllDirectories);
+
+        // Assert
+        await That(result).IsEqualTo(expected).InAnyOrder();
+    }
+
+    [Test]
+    public async Task MockDirectory_GetFiles_ShouldNotMatchLongerFileExtensionsWithThreeCharacterLongFileExtension_RespectingTopDirectorySearchOption()
+    {
+        // Arrange
+        var fileSystem = SetupFileSystem();
+        fileSystem.AddFile(XFS.Path(@"c:\a\c.gifx"), new MockFileData(string.Empty));
+        fileSystem.AddFile(XFS.Path(@"c:\a\a\c.gifx.xyz"), new MockFileData(string.Empty));
+        fileSystem.AddFile(XFS.Path(@"c:\a\a\c.gifx"), new MockFileData(string.Empty));
+        var expected = new[]
+        {
+            XFS.Path(@"c:\a\b.gif")
+        };
+
+        // Act
+        var result = fileSystem.Directory.GetFiles(XFS.Path(@"c:\a"), "*.gif", SearchOption.TopDirectoryOnly);
+
+        // Assert
+        await That(result).IsEqualTo(expected).InAnyOrder();
+    }
+
+    [TestCase("*.txt", "a.txt", "b.txt2")]
+    [TestCase("*.xls", "book.xls", "book.xlsx")]
+    public async Task MockDirectory_EnumerateFiles_ShouldNotMatchLongerFileExtensionsWithThreeCharacterLongFileExtension(
+        string searchPattern, string matchingFileName, string fileNameWithLongerExtension)
+    {
+        // Arrange
+        var fileSystem = new MockFileSystem();
+        fileSystem.AddFile(XFS.Path(@"c:\a\" + matchingFileName), new MockFileData(string.Empty));
+        fileSystem.AddFile(XFS.Path(@"c:\a\" + fileNameWithLongerExtension), new MockFileData(string.Empty));
+
+        // Act
+        var result = fileSystem.Directory.EnumerateFiles(XFS.Path(@"c:\a"), searchPattern, SearchOption.AllDirectories);
+
+        // Assert
+        await That(result).IsEqualTo(new[] { XFS.Path(@"c:\a\" + matchingFileName) });
+    }
+
+    [Test]
+    public async Task MockDirectory_GetDirectories_ShouldNotMatchLongerExtensionsWithThreeCharacterLongExtension()
+    {
+        // Arrange
+        var fileSystem = new MockFileSystem();
+        fileSystem.AddDirectory(XFS.Path(@"c:\a\b.gif"));
+        fileSystem.AddDirectory(XFS.Path(@"c:\a\b.gifx"));
+
+        // Act
+        var result = fileSystem.Directory.GetDirectories(XFS.Path(@"c:\a"), "*.gif");
+
+        // Assert
+        await That(result).IsEqualTo(new[] { XFS.Path(@"c:\a\b.gif") });
+    }
+#endif
 
     [Test]
     public async Task MockDirectory_GetFiles_ShouldFilterByExtensionBasedSearchPatternOnlyIfTheFileExtensionIsThreeCharacterLong()
