@@ -356,7 +356,8 @@ public class MockFileSystem : FileSystemBase, IMockFileDataAccessor
         while ((lastIndex = StringOperations.IndexOf(fixedPath, separator, lastIndex + 1)) > -1)
         {
             var segment = fixedPath.Substring(0, lastIndex + 1);
-            if (!DirectoryExistsWithoutFixingPath(segment))
+            // Entries are stored without a trailing separator, see SetEntry.
+            if (!DirectoryExistsWithoutFixingPath(segment.TrimSlashes()))
             {
                 SetEntry(segment, new MockDirectoryData());
             }

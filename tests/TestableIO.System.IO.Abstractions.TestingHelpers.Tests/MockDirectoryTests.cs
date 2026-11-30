@@ -781,6 +781,44 @@ public class MockDirectoryTests
         await That(() => fileSystem.Directory.CreateDirectory(XFS.Path(@"c:\foo\"))).DoesNotThrow();
     }
 
+    // Issue #839
+    [Test]
+    public async Task MockDirectory_CreateDirectory_ShouldKeepTimesOfExistingParentDirectory()
+    {
+        // Arrange
+        var fileSystem = new MockFileSystem();
+        var parent = XFS.Path(@"c:\foo\bar");
+        var time = new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+        fileSystem.Directory.CreateDirectory(parent);
+        fileSystem.Directory.SetCreationTimeUtc(parent, time);
+        fileSystem.Directory.SetLastAccessTimeUtc(parent, time);
+        fileSystem.Directory.SetLastWriteTimeUtc(parent, time);
+
+        // Act
+        fileSystem.Directory.CreateDirectory(XFS.Path(@"c:\foo\bar\baz"));
+
+        // Assert
+        await That(fileSystem.Directory.GetCreationTimeUtc(parent)).IsEqualTo(time);
+        await That(fileSystem.Directory.GetLastAccessTimeUtc(parent)).IsEqualTo(time);
+        await That(fileSystem.Directory.GetLastWriteTimeUtc(parent)).IsEqualTo(time);
+    }
+
+    [Test]
+    public async Task MockDirectory_CreateDirectory_ShouldKeepAttributesOfExistingParentDirectory()
+    {
+        // Arrange
+        var fileSystem = new MockFileSystem();
+        var parent = XFS.Path(@"c:\foo\bar");
+        fileSystem.Directory.CreateDirectory(parent);
+        fileSystem.DirectoryInfo.New(parent).Attributes |= FileAttributes.Hidden;
+
+        // Act
+        fileSystem.Directory.CreateDirectory(XFS.Path(@"c:\foo\bar\baz"));
+
+        // Assert
+        await That(fileSystem.DirectoryInfo.New(parent).Attributes).HasFlag(FileAttributes.Hidden);
+    }
+
     [Test]
     public async Task MockDirectory_CreateDirectory_ShouldReturnDirectoryInfoBase()
     {
