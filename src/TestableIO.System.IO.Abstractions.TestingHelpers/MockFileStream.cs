@@ -328,9 +328,9 @@ public class MockFileStream : FileSystemStream, IFileSystemAclSupport
 
     private void InternalFlush()
     {
-        if (mockFileDataAccessor.FileExists(path))
+        var mockFileData = mockFileDataAccessor.GetFile(path);
+        if (mockFileData != null)
         {
-            var mockFileData = mockFileDataAccessor.GetFile(path);
             /* reset back to the beginning .. */
             var position = Position;
             Seek(0, SeekOrigin.Begin);
