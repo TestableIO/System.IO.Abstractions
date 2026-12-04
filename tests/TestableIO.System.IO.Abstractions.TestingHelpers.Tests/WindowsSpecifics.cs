@@ -11,4 +11,6 @@ internal static class WindowsSpecifics
     public const string StrictPathRules = "Windows has stricter path rules than other platforms";
 
     public const string CaseInsensitivity = "Paths are case-insensitive on Windows";
+
+    public const string OpenFileDeletion = "Windows does not delete a file that is open without FileShare.Delete";
 }
