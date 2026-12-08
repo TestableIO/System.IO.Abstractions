@@ -188,9 +188,9 @@ public partial class MockFile : FileBase
 
     /// <inheritdoc />
     public override FileSystemStream Create(string path, int bufferSize, FileOptions options) =>
-        CreateInternal(path, FileAccess.ReadWrite, options);
+        CreateInternal(path, FileAccess.ReadWrite, FileShare.Read, options);
 
-    private FileSystemStream CreateInternal(string path, FileAccess access, FileOptions options)
+    private FileSystemStream CreateInternal(string path, FileAccess access, FileShare share, FileOptions options)
     {
         if (path == null)
         {
@@ -203,7 +203,7 @@ public partial class MockFile : FileBase
         var mockFileData = new MockFileData(new byte[0]);
         mockFileDataAccessor.AdjustTimes(mockFileData, TimeAdjustments.All);
         mockFileDataAccessor.AddFile(path, mockFileData);
-        return OpenInternal(path, FileMode.Open, access, options);
+        return OpenInternal(path, FileMode.Open, access, share, options);
     }
 
 #if FEATURE_CREATE_HARD_LINK
@@ -272,6 +272,11 @@ public partial class MockFile : FileBase
     /// <inheritdoc />
     public override void Delete(string path)
     {
+        DeleteInternal(path, checkOpenHandles: true);
+    }
+
+    private void DeleteInternal(string path, bool checkOpenHandles)
+    {
         mockFileDataAccessor.PathVerifier.IsLegalAbsoluteOrRelative(path, "path");
 
         // We mimic exact behavior of the standard File.Delete() method
@@ -280,7 +285,10 @@ public partial class MockFile : FileBase
         VerifyDirectoryExists(path);
 
         var file = mockFileDataAccessor.GetFile(path);
-        if (file != null && !file.AllowedFileShare.HasFlag(FileShare.Delete))
+        if (file != null && (!file.AllowedFileShare.HasFlag(FileShare.Delete) ||
+                             checkOpenHandles && mockFileDataAccessor.FileHandles.PreventsDeletion(
+                                 mockFileDataAccessor.PathVerifier.FixPath(path),
+                                 mockFileDataAccessor.StringOperations)))
         {
             throw CommonExceptions.ProcessCannotAccessFileInUse(path);
         }
@@ -635,13 +643,13 @@ public partial class MockFile : FileBase
 
     /// <inheritdoc />
     public override FileSystemStream Open(string path, FileMode mode, FileAccess access, FileShare share) =>
-        OpenInternal(path, mode, access, FileOptions.None);
+        OpenInternal(path, mode, access, share, FileOptions.None);
 
 #if FEATURE_FILESTREAM_OPTIONS
         /// <inheritdoc />
         public override FileSystemStream Open(string path, FileStreamOptions options)
         {
-            return OpenInternal(path, options.Mode, options.Access, options.Options);
+            return OpenInternal(path, options.Mode, options.Access, options.Share, options.Options);
         }
 #endif
 
@@ -667,6 +675,7 @@ public partial class MockFile : FileBase
         string path,
         FileMode mode,
         FileAccess access,
+        FileShare share,
         FileOptions options)
     {
         mockFileDataAccessor.PathVerifier.IsLegalAbsoluteOrRelative(path, "path");
@@ -685,13 +694,14 @@ public partial class MockFile : FileBase
 
         if (!exists || mode == FileMode.CreateNew)
         {
-            return CreateInternal(path, access, options);
+            return CreateInternal(path, access, share, options);
         }
 
         if (mode == FileMode.Create || mode == FileMode.Truncate)
         {
-            Delete(path);
-            return CreateInternal(path, access, options);
+            // Truncating an open file is governed by the sharing check of the new stream, not by FileShare.Delete.
+            DeleteInternal(path, checkOpenHandles: false);
+            return CreateInternal(path, access, share, options);
         }
 
         var mockFileData = mockFileDataAccessor.GetFile(path);
@@ -703,7 +713,7 @@ public partial class MockFile : FileBase
         }
         mockFileDataAccessor.AdjustTimes(mockFileData, timeAdjustments);
 
-        return new MockFileStream(mockFileDataAccessor, path, mode, access, FileShare.Read, options);
+        return new MockFileStream(mockFileDataAccessor, path, mode, access, share, options);
     }
 
     /// <inheritdoc />
@@ -728,7 +738,7 @@ public partial class MockFile : FileBase
     private FileSystemStream OpenWriteInternal(string path, FileOptions options)
     {
         mockFileDataAccessor.PathVerifier.IsLegalAbsoluteOrRelative(path, "path");
-        return OpenInternal(path, FileMode.OpenOrCreate, FileAccess.Write, options);
+        return OpenInternal(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, options);
     }
 
     /// <inheritdoc />

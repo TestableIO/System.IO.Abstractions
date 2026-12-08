@@ -167,7 +167,9 @@ public class MockDirectory : DirectoryBase
         foreach (var affectedPath in affectedPaths)
         {
             var file = mockFileDataAccessor.GetFile(affectedPath);
-            if (file != null && !file.IsDirectory && !file.AllowedFileShare.HasFlag(FileShare.Delete))
+            if (file != null && !file.IsDirectory &&
+                (!file.AllowedFileShare.HasFlag(FileShare.Delete) ||
+                 mockFileDataAccessor.FileHandles.PreventsDeletion(affectedPath, mockFileDataAccessor.StringOperations)))
             {
                 throw CommonExceptions.ProcessCannotAccessFileInUse(affectedPath);
             }

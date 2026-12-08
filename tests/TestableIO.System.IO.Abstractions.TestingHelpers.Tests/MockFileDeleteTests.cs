@@ -60,4 +60,85 @@ public class MockFileDeleteTests
         // Delete() returns void, so there is nothing to check here beside absense of an exception
         await That(() => fileSystem.File.Delete(filePath)).DoesNotThrow();
     }
+
+    [Test]
+    [WindowsOnly(WindowsSpecifics.OpenFileDeletion)]
+    public async Task MockFile_Delete_ShouldThrowIOExceptionIfFileIsOpen()
+    {
+        var fileSystem = new MockFileSystem();
+        var path = XFS.Path(@"C:\some_folder\test.txt");
+        fileSystem.AddFile(path, new MockFileData("Bla"));
+        using var stream = fileSystem.File.OpenRead(path);
+
+        var exception = await That(() => fileSystem.File.Delete(path)).Throws<IOException>();
+
+        await That(exception.Message).IsEqualTo($"The process cannot access the file '{path}' because it is being used by another process.");
+        await That(fileSystem.File.Exists(path)).IsTrue();
+    }
+
+    [Test]
+    [WindowsOnly(WindowsSpecifics.OpenFileDeletion)]
+    public async Task MockFileInfo_Delete_ShouldThrowIOExceptionIfFileIsOpen()
+    {
+        var fileSystem = new MockFileSystem();
+        var path = XFS.Path(@"C:\some_folder\test.txt");
+        fileSystem.AddFile(path, new MockFileData("Bla"));
+        var fileInfo = fileSystem.FileInfo.New(path);
+        using var stream = fileInfo.OpenWrite();
+
+        await That(() => fileInfo.Delete()).Throws<IOException>();
+        await That(fileSystem.File.Exists(path)).IsTrue();
+    }
+
+    [Test]
+    [WindowsOnly(WindowsSpecifics.OpenFileDeletion)]
+    public async Task MockFile_Delete_ShouldThrowIOExceptionIfFileIsOpenWithDifferentCasing()
+    {
+        var fileSystem = new MockFileSystem();
+        var path = XFS.Path(@"C:\some_folder\test.txt");
+        fileSystem.AddFile(path, new MockFileData("Bla"));
+        using var stream = fileSystem.File.OpenRead(path.ToUpperInvariant());
+
+        await That(() => fileSystem.File.Delete(path)).Throws<IOException>();
+    }
+
+    [Test]
+    public async Task MockFile_Delete_ShouldDeleteFileIfOpenedWithFileShareDelete()
+    {
+        var fileSystem = new MockFileSystem();
+        var path = XFS.Path(@"C:\some_folder\test.txt");
+        fileSystem.AddFile(path, new MockFileData("Bla"));
+        using var stream = fileSystem.File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+
+        fileSystem.File.Delete(path);
+
+        await That(fileSystem.File.Exists(path)).IsFalse();
+    }
+
+    [Test]
+    public async Task MockFile_Delete_ShouldDeleteFileAfterStreamIsDisposed()
+    {
+        var fileSystem = new MockFileSystem();
+        var path = XFS.Path(@"C:\some_folder\test.txt");
+        fileSystem.AddFile(path, new MockFileData("Bla"));
+        fileSystem.File.OpenRead(path).Dispose();
+
+        fileSystem.File.Delete(path);
+
+        await That(fileSystem.File.Exists(path)).IsFalse();
+    }
+
+    [Test]
+    [UnixOnly(UnixSpecifics.OpenFileDeletion)]
+    public async Task MockFile_Delete_ShouldDeleteOpenFileOnUnix()
+    {
+        var fileSystem = new MockFileSystem();
+        var path = XFS.Path(@"C:\some_folder\test.txt");
+        fileSystem.AddFile(path, new MockFileData("Bla"));
+        using var stream = fileSystem.File.OpenRead(path);
+
+        fileSystem.File.Delete(path);
+
+        await That(fileSystem.File.Exists(path)).IsFalse();
+    }
 }

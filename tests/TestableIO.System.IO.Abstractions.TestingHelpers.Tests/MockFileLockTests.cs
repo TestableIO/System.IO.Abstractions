@@ -229,6 +229,36 @@ class MockFileLockTests
         await That(() => filesystem.Directory.Delete(directoryPath, true)).DoesNotThrow();
         await That(filesystem.Directory.Exists(directoryPath)).IsFalse();
     }
+    [Test]
+    [WindowsOnly(WindowsSpecifics.OpenFileDeletion)]
+    public async Task MockFile_Lock_OpenFileThrowsRecursiveDirectoryDelete()
+    {
+        string directoryPath = XFS.Path(@"c:\something\does");
+        string openFilePath = XFS.Path(@"c:\something\does\exist.txt");
+        var filesystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            { openFilePath, new MockFileData("I'm here") }
+        });
+        using var stream = filesystem.File.OpenRead(openFilePath);
+
+        var exception = await That(() => filesystem.Directory.Delete(directoryPath, true)).Throws<IOException>();
+        await That(exception.Message).IsEqualTo($"The process cannot access the file '{openFilePath}' because it is being used by another process.");
+        await That(filesystem.File.Exists(openFilePath)).IsTrue();
+    }
+    [Test]
+    public async Task MockFile_Lock_FileOpenedWithFileShareDeleteDoesNotThrowRecursiveDirectoryDelete()
+    {
+        string directoryPath = XFS.Path(@"c:\something\does");
+        string openFilePath = XFS.Path(@"c:\something\does\exist.txt");
+        var filesystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            { openFilePath, new MockFileData("I'm here") }
+        });
+        using var stream = filesystem.File.Open(openFilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+
+        await That(() => filesystem.Directory.Delete(directoryPath, true)).DoesNotThrow();
+        await That(filesystem.Directory.Exists(directoryPath)).IsFalse();
+    }
 
     private static IResolveConstraint IOException() => Is.TypeOf<IOException>().And.Property("HResult").EqualTo(unchecked((int)0x80070020));
 }
