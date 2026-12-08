@@ -462,4 +462,71 @@ public class MockFileStreamTests
             await That(() => new MockFileStream(fileSystem, "foo.txt", FileMode.Open, access)).DoesNotThrow();
         }
     }
+
+    [Test]
+    public async Task MockFileStream_Flush_WhenFileIsRemovedBeforeFetch_ShouldNotThrow()
+    {
+        var path = XFS.Path(@"C:\temp\flush-race.txt");
+        var fileSystem = new MockFileSystem();
+        fileSystem.AddFile(path, new MockFileData("abc"));
+        var accessor = new RemoveBeforeFirstGetFileAccessor(fileSystem);
+        using var stream = new MockFileStream(accessor, path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        stream.WriteByte(1);
+        accessor.RemoveFileBeforeNextGetFile = true;
+
+        await That(() => stream.Flush()).DoesNotThrow();
+        await That(accessor.GetFileInterceptionConsumed).IsTrue();
+        await That(fileSystem.File.Exists(path)).IsFalse();
+    }
+
+    private sealed class RemoveBeforeFirstGetFileAccessor(MockFileSystem inner) : IMockFileDataAccessor
+    {
+        public bool RemoveFileBeforeNextGetFile { get; set; }
+
+        public bool GetFileInterceptionConsumed { get; private set; }
+
+        public bool FileExists(string path) => inner.FileExists(path);
+
+        public MockFileData GetFile(string path)
+        {
+            if (RemoveFileBeforeNextGetFile)
+            {
+                RemoveFileBeforeNextGetFile = false;
+                GetFileInterceptionConsumed = true;
+                inner.RemoveFile(path);
+            }
+
+            return inner.GetFile(path);
+        }
+
+        public MockFileData AdjustTimes(MockFileData fileData, TimeAdjustments timeAdjustments) => inner.AdjustTimes(fileData, timeAdjustments);
+        public MockDriveData GetDrive(string name) => inner.GetDrive(name);
+        public void AddFile(string path, MockFileData mockFile, bool verifyAccess = true) => inner.AddFile(path, mockFile, verifyAccess);
+        public void AddDirectory(string path) => inner.AddDirectory(path);
+        public void AddDrive(string name, MockDriveData mockDrive) => inner.AddDrive(name, mockDrive);
+        public void AddFileFromEmbeddedResource(string path, System.Reflection.Assembly resourceAssembly, string embeddedResourcePath) => inner.AddFileFromEmbeddedResource(path, resourceAssembly, embeddedResourcePath);
+        public void AddFilesFromEmbeddedNamespace(string path, System.Reflection.Assembly resourceAssembly, string embeddedResourcePath) => inner.AddFilesFromEmbeddedNamespace(path, resourceAssembly, embeddedResourcePath);
+        public void MoveDirectory(string sourcePath, string destPath) => inner.MoveDirectory(sourcePath, destPath);
+        public void RemoveFile(string path, bool verifyAccess = true) => inner.RemoveFile(path, verifyAccess);
+        public IEnumerable<string> AllPaths => inner.AllPaths;
+        public IEnumerable<string> AllFiles => inner.AllFiles;
+        public IEnumerable<string> AllDirectories => inner.AllDirectories;
+        public IEnumerable<string> AllDrives => inner.AllDrives;
+        public StringOperations StringOperations => inner.StringOperations;
+        public PathVerifier PathVerifier => inner.PathVerifier;
+        public IFileSystem FileSystem => inner.FileSystem;
+        public FileHandles FileHandles => inner.FileHandles;
+        public IFile File => inner.File;
+        public IDirectory Directory => inner.Directory;
+        public IFileInfoFactory FileInfo => inner.FileInfo;
+        public IFileStreamFactory FileStream => inner.FileStream;
+        public IPath Path => inner.Path;
+        public IDirectoryInfoFactory DirectoryInfo => inner.DirectoryInfo;
+        public IDriveInfoFactory DriveInfo => inner.DriveInfo;
+        public IFileSystemWatcherFactory FileSystemWatcher => inner.FileSystemWatcher;
+        public IFileVersionInfoFactory FileVersionInfo => inner.FileVersionInfo;
+#if FEATURE_RANDOM_ACCESS
+        public IRandomAccess RandomAccess => inner.RandomAccess;
+#endif
+    }
 }
