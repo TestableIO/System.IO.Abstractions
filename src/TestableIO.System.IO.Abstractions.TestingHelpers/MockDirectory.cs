@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
 namespace System.IO.Abstractions.TestingHelpers;
@@ -15,6 +16,9 @@ using XFS = MockUnixSupport;
 #endif
 public class MockDirectory : DirectoryBase
 {
+    private static readonly bool IsNetFramework = RuntimeInformation.FrameworkDescription
+        .StartsWith(".NET Framework", StringComparison.OrdinalIgnoreCase);
+
     private readonly IMockFileDataAccessor mockFileDataAccessor;
     private string currentDirectory;
 
@@ -342,10 +346,12 @@ public class MockDirectory : DirectoryBase
                 .Replace(@"\*", isUnix ? @"[^<>:""/|?*]*?" : @"[^<>:""/\\|?*]*?")
                 .Replace(@"\?", isUnix ? @"[^<>:""/|?*]?" : @"[^<>:""/\\|?*]?");
 
+            // Only .NET Framework also matches a three-character extension against longer ones
+            // ("*.xls" finds "book.xlsx"); .NET Core and .NET 5+ match the exact extension.
             var extension = Path.GetExtension(searchPattern);
             bool hasExtensionLengthOfThree = extension != null && extension.Length == 4 &&
                                              !extension.Contains("*") && !extension.Contains("?");
-            if (hasExtensionLengthOfThree)
+            if (IsNetFramework && hasExtensionLengthOfThree)
             {
                 var fileNamePatternSpecial =
                     string.Format(CultureInfo.InvariantCulture, "{0}[^.]", fileNamePattern);
