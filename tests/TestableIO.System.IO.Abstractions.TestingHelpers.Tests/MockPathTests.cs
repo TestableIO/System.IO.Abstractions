@@ -168,6 +168,28 @@ public class MockPathTests
         await That(actualResult).IsEqualTo(expectedResult);
     }
 
+    [TestCase(@"c:\a\b", @"c:sub\file.txt", @"c:\a\b\sub\file.txt")]
+    [TestCase(@"c:\a\b", @"c:..\file.txt", @"c:\a\file.txt")]
+    [TestCase(@"c:\a\b", @"c:", @"c:\a\b")]
+    [TestCase(@"c:\a\b", @"d:test.txt", @"d:\test.txt")]
+    [TestCase(@"c:\a\b", @"D:sub\file.txt", @"D:\sub\file.txt")]
+    [TestCase(@"c:\a\b", @"d:", @"d:\")]
+    [Test]
+    [WindowsOnly(WindowsSpecifics.StrictPathRules)]
+    public async Task GetFullPath_DriveRelativePaths_ShouldResolveAgainstTheDriveCurrentDirectory(string currentDir, string relativePath, string expectedResult)
+    {
+        //Arrange
+        var mockFileSystem = new MockFileSystem();
+        mockFileSystem.Directory.SetCurrentDirectory(currentDir);
+        var mockPath = new MockPath(mockFileSystem);
+
+        //Act
+        var actualResult = mockPath.GetFullPath(relativePath);
+
+        //Assert
+        await That(actualResult).IsEqualTo(expectedResult);
+    }
+
     public static IEnumerable<string[]> GetFullPath_RootedPathWithRelativeSegments_Cases
     {
         get
