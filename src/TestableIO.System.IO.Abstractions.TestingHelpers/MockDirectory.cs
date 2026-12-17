@@ -283,7 +283,8 @@ public class MockDirectory : DirectoryBase
         /// <inheritdoc />
         public override string[] GetFiles(string path, string searchPattern, EnumerationOptions enumerationOptions)
         {
-            return GetFiles(path, searchPattern, EnumerationOptionsToSearchOption(enumerationOptions));
+            return GetFilesInternal(mockFileDataAccessor.AllFiles, path, searchPattern,
+                EnumerationOptionsToSearchOption(enumerationOptions), false);
         }
 #endif
 
@@ -291,7 +292,8 @@ public class MockDirectory : DirectoryBase
         IEnumerable<string> files,
         string path,
         string searchPattern,
-        SearchOption searchOption)
+        SearchOption searchOption,
+        bool matchWildcardDots = true)
     {
         if (path == null)
         {
@@ -342,7 +344,14 @@ public class MockDirectory : DirectoryBase
         }
         else
         {
-            fileNamePattern = Regex.Escape(searchPattern)
+            fileNamePattern = Regex.Escape(searchPattern);
+            if (matchWildcardDots)
+            {
+                // In Win32 matching, a dot before '*' also matches the end of a name.
+                fileNamePattern = fileNamePattern.Replace(@"\.\*", @"(?:\.|\z)\*");
+            }
+
+            fileNamePattern = fileNamePattern
                 .Replace(@"\*", isUnix ? @"[^<>:""/|?*]*?" : @"[^<>:""/\\|?*]*?")
                 .Replace(@"\?", isUnix ? @"[^<>:""/|?*]?" : @"[^<>:""/\\|?*]?");
 
@@ -666,11 +675,17 @@ public class MockDirectory : DirectoryBase
     /// <inheritdoc />
     public override IEnumerable<string> EnumerateDirectories(string path, string searchPattern, SearchOption searchOption)
     {
+        return EnumerateDirectories(path, searchPattern, searchOption, true);
+    }
+
+    private IEnumerable<string> EnumerateDirectories(string path, string searchPattern, SearchOption searchOption,
+        bool matchWildcardDots)
+    {
         mockFileDataAccessor.PathVerifier.IsLegalAbsoluteOrRelative(path, "path");
         var originalPath = path;
         path = path.TrimSlashes();
         path = mockFileDataAccessor.Path.GetFullPath(path);
-        return GetFilesInternal(mockFileDataAccessor.AllDirectories, path, searchPattern, searchOption)
+        return GetFilesInternal(mockFileDataAccessor.AllDirectories, path, searchPattern, searchOption, matchWildcardDots)
             .Where(p => !mockFileDataAccessor.StringOperations.Equals(p, path))
             .Select(p => FixPrefix(p, originalPath));
     }
@@ -688,7 +703,7 @@ public class MockDirectory : DirectoryBase
         public override IEnumerable<string> EnumerateDirectories(string path, string searchPattern, EnumerationOptions enumerationOptions)
         {
             var searchOption = enumerationOptions.RecurseSubdirectories ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-            return EnumerateDirectories(path, searchPattern, searchOption);
+            return EnumerateDirectories(path, searchPattern, searchOption, enumerationOptions.MatchType == MatchType.Win32);
         }
 #endif
 
@@ -715,7 +730,8 @@ public class MockDirectory : DirectoryBase
         public override IEnumerable<string> EnumerateFiles(string path, string searchPattern, EnumerationOptions enumerationOptions)
         {
             var searchOption = enumerationOptions.RecurseSubdirectories ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-            return GetFiles(path, searchPattern, searchOption);
+            return GetFilesInternal(mockFileDataAccessor.AllFiles, path, searchPattern, searchOption,
+                enumerationOptions.MatchType == MatchType.Win32);
         }
 #endif
 
@@ -741,9 +757,8 @@ public class MockDirectory : DirectoryBase
         /// <inheritdoc />
         public override IEnumerable<string> EnumerateFileSystemEntries(string path, string searchPattern, EnumerationOptions enumerationOptions)
         {
-            var searchOption = enumerationOptions.RecurseSubdirectories ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-            var fileSystemEntries = new List<string>(GetFiles(path, searchPattern, searchOption));
-            fileSystemEntries.AddRange(GetDirectories(path, searchPattern, searchOption));
+            var fileSystemEntries = new List<string>(EnumerateFiles(path, searchPattern, enumerationOptions));
+            fileSystemEntries.AddRange(EnumerateDirectories(path, searchPattern, enumerationOptions));
             return fileSystemEntries;
         }
 #endif
