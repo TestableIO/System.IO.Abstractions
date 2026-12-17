@@ -293,7 +293,7 @@ public class MockDirectory : DirectoryBase
         string path,
         string searchPattern,
         SearchOption searchOption,
-        bool matchWildcardDots = true)
+        bool useWin32Matching = true)
     {
         if (path == null)
         {
@@ -345,15 +345,20 @@ public class MockDirectory : DirectoryBase
         else
         {
             fileNamePattern = Regex.Escape(searchPattern);
-            if (matchWildcardDots)
+            var questionMarkPattern = isUnix ? @"[^<>:""/|?*]?" : @"[^<>:""/\\|?*]?";
+            if (useWin32Matching)
             {
                 // In Win32 matching, a dot before '*' also matches the end of a name.
                 fileNamePattern = fileNamePattern.Replace(@"\.\*", @"(?:\.|\z)\*");
+                // A Win32 '?' can be empty only at a dot or the end of a name.
+                questionMarkPattern = isUnix
+                    ? @"(?:[^.<>:""/|?*]|(?=[.]|\z))"
+                    : @"(?:[^.<>:""/\\|?*]|(?=[.]|\z))";
             }
 
             fileNamePattern = fileNamePattern
                 .Replace(@"\*", isUnix ? @"[^<>:""/|?*]*?" : @"[^<>:""/\\|?*]*?")
-                .Replace(@"\?", isUnix ? @"[^<>:""/|?*]?" : @"[^<>:""/\\|?*]?");
+                .Replace(@"\?", questionMarkPattern);
 
             // Only .NET Framework also matches a three-character extension against longer ones
             // ("*.xls" finds "book.xlsx"); .NET Core and .NET 5+ match the exact extension.
@@ -679,13 +684,13 @@ public class MockDirectory : DirectoryBase
     }
 
     private IEnumerable<string> EnumerateDirectories(string path, string searchPattern, SearchOption searchOption,
-        bool matchWildcardDots)
+        bool useWin32Matching)
     {
         mockFileDataAccessor.PathVerifier.IsLegalAbsoluteOrRelative(path, "path");
         var originalPath = path;
         path = path.TrimSlashes();
         path = mockFileDataAccessor.Path.GetFullPath(path);
-        return GetFilesInternal(mockFileDataAccessor.AllDirectories, path, searchPattern, searchOption, matchWildcardDots)
+        return GetFilesInternal(mockFileDataAccessor.AllDirectories, path, searchPattern, searchOption, useWin32Matching)
             .Where(p => !mockFileDataAccessor.StringOperations.Equals(p, path))
             .Select(p => FixPrefix(p, originalPath));
     }

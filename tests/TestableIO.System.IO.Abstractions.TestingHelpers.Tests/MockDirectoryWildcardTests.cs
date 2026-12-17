@@ -21,6 +21,16 @@ public class MockDirectoryWildcardTests
     [TestCase("*.rreq.*.*.*", "result.other.001.afd", false)]
     [TestCase("*.txt", "file.txt", true)]
     [TestCase("*.txt", "file.txtx", false)]
+    [TestCase("?a.*", "a", false)]
+    [TestCase("?a.*", ".a", false)]
+    [TestCase("?a.*", "ba", true)]
+    [TestCase("*?a.*", "a", false)]
+    [TestCase("a?a.*", "aa", false)]
+    [TestCase("a?a.*", "a.a", false)]
+    [TestCase("a?a.*", "aba", true)]
+    [TestCase("a?.*", "a", true)]
+    [TestCase("a?.*", "a.b", true)]
+    [TestCase("a??.*", "a", true)]
     public async Task WildcardDotsMatchADotOrTheEndOfTheName(string pattern, string name, bool matches)
     {
         foreach (var isDirectory in new[] { false, true })
