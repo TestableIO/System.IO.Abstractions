@@ -249,7 +249,7 @@ public class MockDirectory : DirectoryBase
         public override string[] GetDirectories(string path, string searchPattern,
             EnumerationOptions enumerationOptions)
         {
-            return GetDirectories(path, "*", EnumerationOptionsToSearchOption(enumerationOptions));
+            return GetDirectories(path, "*", EnumerationOptionsToSearchOption(enumerationOptions).SearchOption);
         }
 #endif
 
@@ -276,14 +276,16 @@ public class MockDirectory : DirectoryBase
     /// <inheritdoc />
     public override string[] GetFiles(string path, string searchPattern, SearchOption searchOption)
     {
-        return GetFilesInternal(mockFileDataAccessor.AllFiles, path, searchPattern, searchOption);
+        return GetFilesInternal(mockFileDataAccessor.AllFiles, path, searchPattern, searchOption, true);
     }
 
 #if FEATURE_ENUMERATION_OPTIONS
         /// <inheritdoc />
         public override string[] GetFiles(string path, string searchPattern, EnumerationOptions enumerationOptions)
         {
-            return GetFiles(path, searchPattern, EnumerationOptionsToSearchOption(enumerationOptions));
+            var (searchOption, matchType) = EnumerationOptionsToSearchOption(enumerationOptions);
+            return GetFilesInternal(mockFileDataAccessor.AllFiles, path, searchPattern, searchOption,
+                matchType == MatchType.Win32);
         }
 #endif
 
@@ -291,7 +293,8 @@ public class MockDirectory : DirectoryBase
         IEnumerable<string> files,
         string path,
         string searchPattern,
-        SearchOption searchOption)
+        SearchOption searchOption,
+        bool useWin32Matching)
     {
         if (path == null)
         {
@@ -342,9 +345,21 @@ public class MockDirectory : DirectoryBase
         }
         else
         {
-            fileNamePattern = Regex.Escape(searchPattern)
+            fileNamePattern = Regex.Escape(searchPattern);
+            var questionMarkPattern = isUnix ? @"[^<>:""/|?*]?" : @"[^<>:""/\\|?*]?";
+            if (useWin32Matching)
+            {
+                // In Win32 matching, a dot before '*' or '?' also matches the end of a name.
+                fileNamePattern = Regex.Replace(fileNamePattern, @"\\\.(?=\\[*?])", @"(?:\.|\z)");
+                // A Win32 '?' can be empty only at a dot or the end of a name.
+                questionMarkPattern = isUnix
+                    ? @"(?:[^.<>:""/|?*]|(?=[.]|\z))"
+                    : @"(?:[^.<>:""/\\|?*]|(?=[.]|\z))";
+            }
+
+            fileNamePattern = fileNamePattern
                 .Replace(@"\*", isUnix ? @"[^<>:""/|?*]*?" : @"[^<>:""/\\|?*]*?")
-                .Replace(@"\?", isUnix ? @"[^<>:""/|?*]?" : @"[^<>:""/\\|?*]?");
+                .Replace(@"\?", questionMarkPattern);
 
             // Only .NET Framework also matches a three-character extension against longer ones
             // ("*.xls" finds "book.xlsx"); .NET Core and .NET 5+ match the exact extension.
@@ -415,7 +430,7 @@ public class MockDirectory : DirectoryBase
         public override string[] GetFileSystemEntries(string path, string searchPattern,
             EnumerationOptions enumerationOptions)
         {
-            return GetFileSystemEntries(path, "*", EnumerationOptionsToSearchOption(enumerationOptions));
+            return GetFileSystemEntries(path, "*", EnumerationOptionsToSearchOption(enumerationOptions).SearchOption);
         }
 #endif
 
@@ -666,11 +681,17 @@ public class MockDirectory : DirectoryBase
     /// <inheritdoc />
     public override IEnumerable<string> EnumerateDirectories(string path, string searchPattern, SearchOption searchOption)
     {
+        return EnumerateDirectories(path, searchPattern, searchOption, true);
+    }
+
+    private IEnumerable<string> EnumerateDirectories(string path, string searchPattern, SearchOption searchOption,
+        bool useWin32Matching)
+    {
         mockFileDataAccessor.PathVerifier.IsLegalAbsoluteOrRelative(path, "path");
         var originalPath = path;
         path = path.TrimSlashes();
         path = mockFileDataAccessor.Path.GetFullPath(path);
-        return GetFilesInternal(mockFileDataAccessor.AllDirectories, path, searchPattern, searchOption)
+        return GetFilesInternal(mockFileDataAccessor.AllDirectories, path, searchPattern, searchOption, useWin32Matching)
             .Where(p => !mockFileDataAccessor.StringOperations.Equals(p, path))
             .Select(p => FixPrefix(p, originalPath));
     }
@@ -688,7 +709,7 @@ public class MockDirectory : DirectoryBase
         public override IEnumerable<string> EnumerateDirectories(string path, string searchPattern, EnumerationOptions enumerationOptions)
         {
             var searchOption = enumerationOptions.RecurseSubdirectories ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-            return EnumerateDirectories(path, searchPattern, searchOption);
+            return EnumerateDirectories(path, searchPattern, searchOption, enumerationOptions.MatchType == MatchType.Win32);
         }
 #endif
 
@@ -715,7 +736,8 @@ public class MockDirectory : DirectoryBase
         public override IEnumerable<string> EnumerateFiles(string path, string searchPattern, EnumerationOptions enumerationOptions)
         {
             var searchOption = enumerationOptions.RecurseSubdirectories ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-            return GetFiles(path, searchPattern, searchOption);
+            return GetFilesInternal(mockFileDataAccessor.AllFiles, path, searchPattern, searchOption,
+                enumerationOptions.MatchType == MatchType.Win32);
         }
 #endif
 
@@ -741,9 +763,8 @@ public class MockDirectory : DirectoryBase
         /// <inheritdoc />
         public override IEnumerable<string> EnumerateFileSystemEntries(string path, string searchPattern, EnumerationOptions enumerationOptions)
         {
-            var searchOption = enumerationOptions.RecurseSubdirectories ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-            var fileSystemEntries = new List<string>(GetFiles(path, searchPattern, searchOption));
-            fileSystemEntries.AddRange(GetDirectories(path, searchPattern, searchOption));
+            var fileSystemEntries = new List<string>(EnumerateFiles(path, searchPattern, enumerationOptions));
+            fileSystemEntries.AddRange(EnumerateDirectories(path, searchPattern, enumerationOptions));
             return fileSystemEntries;
         }
 #endif
@@ -808,7 +829,7 @@ public class MockDirectory : DirectoryBase
     }
 
 #if FEATURE_ENUMERATION_OPTIONS
-        private SearchOption EnumerationOptionsToSearchOption(EnumerationOptions enumerationOptions)
+        private (SearchOption SearchOption, MatchType MatchType) EnumerationOptionsToSearchOption(EnumerationOptions enumerationOptions)
         {
             static Exception CreateExceptionForUnsupportedProperty(string propertyName)
             {
@@ -829,7 +850,7 @@ public class MockDirectory : DirectoryBase
             {
                 throw CreateExceptionForUnsupportedProperty("MatchCasing");
             }
-            if (enumerationOptions.MatchType != MatchType.Simple)
+            if (enumerationOptions.MatchType != MatchType.Simple && enumerationOptions.MatchType != MatchType.Win32)
             {
                 throw CreateExceptionForUnsupportedProperty("MatchType");
             }
@@ -838,9 +859,9 @@ public class MockDirectory : DirectoryBase
                 throw CreateExceptionForUnsupportedProperty("ReturnSpecialDirectories");
             }
 
-            return enumerationOptions.RecurseSubdirectories
+            return (enumerationOptions.RecurseSubdirectories
                 ? SearchOption.AllDirectories
-                : SearchOption.TopDirectoryOnly;
+                : SearchOption.TopDirectoryOnly, enumerationOptions.MatchType);
         }
 #endif
 }
