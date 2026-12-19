@@ -249,7 +249,7 @@ public class MockDirectory : DirectoryBase
         public override string[] GetDirectories(string path, string searchPattern,
             EnumerationOptions enumerationOptions)
         {
-            return GetDirectories(path, "*", EnumerationOptionsToSearchOption(enumerationOptions));
+            return GetDirectories(path, "*", EnumerationOptionsToSearchOption(enumerationOptions).SearchOption);
         }
 #endif
 
@@ -276,15 +276,16 @@ public class MockDirectory : DirectoryBase
     /// <inheritdoc />
     public override string[] GetFiles(string path, string searchPattern, SearchOption searchOption)
     {
-        return GetFilesInternal(mockFileDataAccessor.AllFiles, path, searchPattern, searchOption);
+        return GetFilesInternal(mockFileDataAccessor.AllFiles, path, searchPattern, searchOption, true);
     }
 
 #if FEATURE_ENUMERATION_OPTIONS
         /// <inheritdoc />
         public override string[] GetFiles(string path, string searchPattern, EnumerationOptions enumerationOptions)
         {
-            return GetFilesInternal(mockFileDataAccessor.AllFiles, path, searchPattern,
-                EnumerationOptionsToSearchOption(enumerationOptions), false);
+            var (searchOption, matchType) = EnumerationOptionsToSearchOption(enumerationOptions);
+            return GetFilesInternal(mockFileDataAccessor.AllFiles, path, searchPattern, searchOption,
+                matchType == MatchType.Win32);
         }
 #endif
 
@@ -293,7 +294,7 @@ public class MockDirectory : DirectoryBase
         string path,
         string searchPattern,
         SearchOption searchOption,
-        bool useWin32Matching = true)
+        bool useWin32Matching)
     {
         if (path == null)
         {
@@ -348,8 +349,8 @@ public class MockDirectory : DirectoryBase
             var questionMarkPattern = isUnix ? @"[^<>:""/|?*]?" : @"[^<>:""/\\|?*]?";
             if (useWin32Matching)
             {
-                // In Win32 matching, a dot before '*' also matches the end of a name.
-                fileNamePattern = fileNamePattern.Replace(@"\.\*", @"(?:\.|\z)\*");
+                // In Win32 matching, a dot before '*' or '?' also matches the end of a name.
+                fileNamePattern = Regex.Replace(fileNamePattern, @"\\\.(?=\\[*?])", @"(?:\.|\z)");
                 // A Win32 '?' can be empty only at a dot or the end of a name.
                 questionMarkPattern = isUnix
                     ? @"(?:[^.<>:""/|?*]|(?=[.]|\z))"
@@ -429,7 +430,7 @@ public class MockDirectory : DirectoryBase
         public override string[] GetFileSystemEntries(string path, string searchPattern,
             EnumerationOptions enumerationOptions)
         {
-            return GetFileSystemEntries(path, "*", EnumerationOptionsToSearchOption(enumerationOptions));
+            return GetFileSystemEntries(path, "*", EnumerationOptionsToSearchOption(enumerationOptions).SearchOption);
         }
 #endif
 
@@ -828,7 +829,7 @@ public class MockDirectory : DirectoryBase
     }
 
 #if FEATURE_ENUMERATION_OPTIONS
-        private SearchOption EnumerationOptionsToSearchOption(EnumerationOptions enumerationOptions)
+        private (SearchOption SearchOption, MatchType MatchType) EnumerationOptionsToSearchOption(EnumerationOptions enumerationOptions)
         {
             static Exception CreateExceptionForUnsupportedProperty(string propertyName)
             {
@@ -849,7 +850,7 @@ public class MockDirectory : DirectoryBase
             {
                 throw CreateExceptionForUnsupportedProperty("MatchCasing");
             }
-            if (enumerationOptions.MatchType != MatchType.Simple)
+            if (enumerationOptions.MatchType != MatchType.Simple && enumerationOptions.MatchType != MatchType.Win32)
             {
                 throw CreateExceptionForUnsupportedProperty("MatchType");
             }
@@ -858,9 +859,9 @@ public class MockDirectory : DirectoryBase
                 throw CreateExceptionForUnsupportedProperty("ReturnSpecialDirectories");
             }
 
-            return enumerationOptions.RecurseSubdirectories
+            return (enumerationOptions.RecurseSubdirectories
                 ? SearchOption.AllDirectories
-                : SearchOption.TopDirectoryOnly;
+                : SearchOption.TopDirectoryOnly, enumerationOptions.MatchType);
         }
 #endif
 }
