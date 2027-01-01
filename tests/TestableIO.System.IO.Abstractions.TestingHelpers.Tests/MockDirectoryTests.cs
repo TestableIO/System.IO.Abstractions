@@ -102,6 +102,47 @@ public class MockDirectoryTests
         // Assert
         await That(result).IsEqualTo(expected).InAnyOrder();
     }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task MockDirectory_GetDirectories_WithEnumerationOptions_ShouldOnlyReturnDirectoriesMatchingThePattern(bool recurseSubdirectories)
+    {
+        // Arrange
+        var fileSystem = new MockFileSystem();
+        fileSystem.AddDirectory(XFS.Path(@"c:\folder\foo1"));
+        fileSystem.AddDirectory(XFS.Path(@"c:\folder\bar"));
+        fileSystem.AddDirectory(XFS.Path(@"c:\folder\bar\foo2"));
+        var expected = recurseSubdirectories
+            ? new[] { XFS.Path(@"c:\folder\foo1"), XFS.Path(@"c:\folder\bar\foo2") }
+            : new[] { XFS.Path(@"c:\folder\foo1") };
+
+        // Act
+        var result = fileSystem.Directory.GetDirectories(XFS.Path(@"c:\folder"), "foo*", new EnumerationOptions { RecurseSubdirectories = recurseSubdirectories });
+
+        // Assert
+        await That(result).IsEqualTo(expected).InAnyOrder();
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task MockDirectory_GetFileSystemEntries_WithEnumerationOptions_ShouldOnlyReturnEntriesMatchingThePattern(bool recurseSubdirectories)
+    {
+        // Arrange
+        var fileSystem = new MockFileSystem();
+        fileSystem.AddDirectory(XFS.Path(@"c:\folder\foo1"));
+        fileSystem.AddFile(XFS.Path(@"c:\folder\foo2.txt"), new MockFileData(string.Empty));
+        fileSystem.AddFile(XFS.Path(@"c:\folder\bar.txt"), new MockFileData(string.Empty));
+        fileSystem.AddFile(XFS.Path(@"c:\folder\bar\foo3.txt"), new MockFileData(string.Empty));
+        var expected = recurseSubdirectories
+            ? new[] { XFS.Path(@"c:\folder\foo1"), XFS.Path(@"c:\folder\foo2.txt"), XFS.Path(@"c:\folder\bar\foo3.txt") }
+            : new[] { XFS.Path(@"c:\folder\foo1"), XFS.Path(@"c:\folder\foo2.txt") };
+
+        // Act
+        var result = fileSystem.Directory.GetFileSystemEntries(XFS.Path(@"c:\folder"), "foo*", new EnumerationOptions { RecurseSubdirectories = recurseSubdirectories });
+
+        // Assert
+        await That(result).IsEqualTo(expected).InAnyOrder();
+    }
 #endif
 
     private MockFileSystem SetupFileSystem()

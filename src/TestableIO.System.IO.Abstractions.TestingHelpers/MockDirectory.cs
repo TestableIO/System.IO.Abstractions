@@ -249,7 +249,8 @@ public class MockDirectory : DirectoryBase
         public override string[] GetDirectories(string path, string searchPattern,
             EnumerationOptions enumerationOptions)
         {
-            return GetDirectories(path, "*", EnumerationOptionsToSearchOption(enumerationOptions).SearchOption);
+            var (searchOption, matchType) = EnumerationOptionsToSearchOption(enumerationOptions);
+            return EnumerateDirectories(path, searchPattern, searchOption, matchType == MatchType.Win32).ToArray();
         }
 #endif
 
@@ -430,7 +431,10 @@ public class MockDirectory : DirectoryBase
         public override string[] GetFileSystemEntries(string path, string searchPattern,
             EnumerationOptions enumerationOptions)
         {
-            return GetFileSystemEntries(path, "*", EnumerationOptionsToSearchOption(enumerationOptions).SearchOption);
+            var dirs = GetDirectories(path, searchPattern, enumerationOptions);
+            var files = GetFiles(path, searchPattern, enumerationOptions);
+
+            return dirs.Union(files).ToArray();
         }
 #endif
 

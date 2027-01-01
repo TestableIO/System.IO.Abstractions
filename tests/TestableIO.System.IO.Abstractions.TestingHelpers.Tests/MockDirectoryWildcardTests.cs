@@ -131,6 +131,16 @@ public class MockDirectoryWildcardTests
             .IsEqualTo(expectedFiles);
         await That(fileSystem.DirectoryInfo.New(root).EnumerateFiles(pattern, options).Select(entry => entry.FullName))
             .IsEqualTo(expectedFiles);
+
+        await That(fileSystem.Directory.GetDirectories(root, pattern, options)).IsEqualTo(expectedDirectories);
+        await That(fileSystem.DirectoryInfo.New(root).GetDirectories(pattern, options).Select(entry => entry.FullName))
+            .IsEqualTo(expectedDirectories);
+        await That(fileSystem.DirectoryInfo.New(root).EnumerateDirectories(pattern, options).Select(entry => entry.FullName))
+            .IsEqualTo(expectedDirectories);
+
+        await That(fileSystem.Directory.GetFileSystemEntries(root, pattern, options)).IsEqualTo(expectedEntries).InAnyOrder();
+        await That(fileSystem.DirectoryInfo.New(root).GetFileSystemInfos(pattern, options).Select(entry => entry.FullName))
+            .IsEqualTo(expectedEntries).InAnyOrder();
     }
 
     [TestCase(MatchType.Simple, "*.txt", true)]
