@@ -48,6 +48,32 @@ public class MockPath : PathWrapper
 
         path = path.Replace(AltDirectorySeparatorChar, DirectorySeparatorChar);
 
+        // A drive-relative path (e.g. "d:sub\\file.txt") is resolved against the
+        // current directory of the drive it names. The mock file system only tracks
+        // a single current directory, so a path naming the current directory's drive
+        // is resolved against it, while a path naming another drive is resolved
+        // against that drive's root directory.
+        if (path.Length >= 2
+            && char.IsLetter(path[0])
+            && path[1] == ':'
+            && (path.Length == 2 || path[2] != DirectorySeparatorChar))
+        {
+            var currentDirectory = mockFileDataAccessor.Directory.GetCurrentDirectory();
+            if (currentDirectory.Length >= 2
+                && char.IsLetter(currentDirectory[0])
+                && currentDirectory[1] == ':')
+            {
+                if (string.Equals(path.Substring(0, 2), currentDirectory.Substring(0, 2), StringComparison.OrdinalIgnoreCase))
+                {
+                    path = path.Length == 2 ? "." : path.Substring(2);
+                }
+                else
+                {
+                    path = path.Substring(0, 2) + DirectorySeparatorChar + path.Substring(2);
+                }
+            }
+        }
+
         bool isUnc =
             mockFileDataAccessor.StringOperations.StartsWith(path, @"\\") ||
             mockFileDataAccessor.StringOperations.StartsWith(path, @"//");
